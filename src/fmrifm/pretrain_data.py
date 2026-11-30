@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, Iterator, Sequence
 
 import numpy as np
+import robust_laplacian
 import s3fs
+import scipy.sparse.linalg as sla
 import torch
 import webdataset as wds
 from torch.utils.data import IterableDataset, get_worker_info
@@ -161,6 +163,30 @@ def world_coordinates(voxel_coordinates: np.ndarray, affine) -> np.ndarray:
     return (homogeneous @ affine.T)[:, :3].astype(np.float32)
 
 
+def laplacian_coordinates(points: np.ndarray) -> np.ndarray:
+    """Modes 1-3 of the point cloud's Laplacian, oriented towards +R, +A, +S, scaled to [-1, 1]."""
+    laplacian, mass = robust_laplacian.point_cloud_laplacian(np.asarray(points, dtype=np.float64))
+    _, modes = sla.eigsh(laplacian, 4, mass, sigma=1e-8)
+    modes = modes[:, 1:]
+    corr = np.corrcoef(modes.T, np.asarray(points).T)[:3, 3:]
+    order = list(max(itertools.permutations(range(3)), key=lambda p: sum(abs(corr[p[a], a]) for a in range(3))))
+    modes = modes[:, order] * np.sign(corr[order, [0, 1, 2]])
+    low, high = modes.min(axis=0), modes.max(axis=0)
+    return (2 * (modes - low) / (high - low) - 1).astype(np.float32)
+
+
+def laplacian_patch_coordinates(
+    brain_indices, shape, grid: PatchGrid, affine, patch_size: int, threshold: float, scale: float = 1.0
+):
+    """Modes of the whole-brain patch grid, read at ``grid``'s patches and multiplied by ``scale``."""
+    brain = np.zeros(shape, dtype=bool)
+    brain.flat[np.asarray(brain_indices)] = True
+    brain_grid = build_patch_grid(brain, patch_size, threshold)
+    modes = laplacian_coordinates(world_coordinates(brain_grid.centers, affine))
+    row = {tuple(center): i for i, center in enumerate(brain_grid.centers)}
+    return scale * modes[[row[tuple(center)] for center in grid.centers]]
+
+
 def standardize_frames(frames: np.ndarray) -> np.ndarray:
     """Z-score each frame across voxels.
 
@@ -205,6 +231,8 @@ class PatchSampler:
     clip_frames: int
     clip_value: float
     patch_valid_fraction_threshold: float
+    pos_coords: str = "world"
+    pos_laplacian_scale: float = 80.0
 
     @property
     def min_patches(self) -> int:
@@ -219,11 +247,14 @@ class PatchSampler:
         bold_grid = build_patch_grid(
             bold_mask, self.patch_size, threshold=self.patch_valid_fraction_threshold
         )
-        return PatchLayout(
-            bold_rows,
-            bold_grid,
-            world_coordinates(bold_grid.centers, bundle["bold_affine"]),
-        )
+        if self.pos_coords == "laplacian":
+            centers = laplacian_patch_coordinates(
+                bold_indices, bundle["bold_shape"], bold_grid, bundle["bold_affine"],
+                self.patch_size, self.patch_valid_fraction_threshold, self.pos_laplacian_scale,
+            )
+        else:
+            centers = world_coordinates(bold_grid.centers, bundle["bold_affine"])
+        return PatchLayout(bold_rows, bold_grid, centers)
 
     def sample_clips(
         self,
@@ -267,6 +298,8 @@ def build_sampler(config: Config) -> PatchSampler:
         clip_frames=config.preproc.clip_frames,
         clip_value=config.preproc.clip_value,
         patch_valid_fraction_threshold=config.preproc.patch_valid_fraction_threshold,
+        pos_coords=config.model.pos_coords,
+        pos_laplacian_scale=config.model.pos_laplacian_scale,
     )
 
 

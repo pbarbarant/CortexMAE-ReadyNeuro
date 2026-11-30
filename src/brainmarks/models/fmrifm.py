@@ -16,7 +16,12 @@ from einops import rearrange, repeat
 from fmrifm.checkpoint import load_weights
 from fmrifm.config import parse_config
 from fmrifm.model import MaskedAutoencoder, build_model
-from fmrifm.pretrain_data import build_patch_grid, standardize_frames, world_coordinates
+from fmrifm.pretrain_data import (
+    build_patch_grid,
+    laplacian_patch_coordinates,
+    standardize_frames,
+    world_coordinates,
+)
 
 _GEOMETRY_FIELDS = ("idx", "cortical_gm", "shape")
 _OUTPUT_META = ("target", "cond_id", "n_frames", "tr")
@@ -73,7 +78,11 @@ class EvalTransform:
         patch_size: int,
         clip_value: float,
         threshold: float,
+        pos_coords: str = "world",
+        pos_laplacian_scale: float = 80.0,
     ) -> None:
+        self.pos_coords = pos_coords
+        self.pos_laplacian_scale = pos_laplacian_scale
         self.patch_size = int(patch_size)
         self.threshold = float(threshold)
         self.clip_value = float(clip_value)
@@ -108,6 +117,11 @@ class EvalTransform:
                 self._layouts.popitem(last=False)
             self._layouts[cache_key] = self._make_layout(sample)
         patches, centers = _prepare(sample, self._layouts[cache_key], clip_value=self.clip_value)
+        if self.pos_coords == "laplacian":
+            centers = laplacian_patch_coordinates(
+                sample["bold_idx"], sample["bold_shape"], self._layouts[cache_key][1],
+                sample["bold_affine"], self.patch_size, self.threshold, self.pos_laplacian_scale,
+            )
         output = _pad(patches, centers, self.max_patches)
         output.update({name: sample[name] for name in _OUTPUT_META})
         return output
@@ -195,6 +209,8 @@ def _make(space: str, *, ckpt_path=None, cfg_path=None, compile_model: bool = Tr
         patch_size=config.model.patch_size,
         clip_value=config.preproc.clip_value,
         threshold=config.preproc.patch_valid_fraction_threshold,
+        pos_coords=config.model.pos_coords,
+        pos_laplacian_scale=config.model.pos_laplacian_scale,
     )
     return transform, wrapper
 

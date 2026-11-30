@@ -38,6 +38,9 @@ class ModelConfig:
     # one turn per 6.3 patch pitches; the 4D simplex shares one frequency ladder,
     # so the temporal band is that same ladder restated in TRs.
     pos_max_wavelength: float = 640.0
+    pos_coords: Literal["world", "laplacian"] = "world"
+    # Laplacian modes are in [-1, 1]; this stretches them onto the rotary wavelength band.
+    pos_laplacian_scale: float = 80.0
 
     @property
     def decoder_heads(self) -> int:

@@ -14,6 +14,10 @@ model:
   # coordinates, so a subject's affine offset cancels within a sample and native
   # and MNI become two distributions over one coordinate system.
   pos_max_wavelength: 640.0
+  # "world" (mm, the paper) or "laplacian" (whole-brain eigenmodes 1-3 in [-1, 1]).
+  pos_coords: world
+  # Multiplies the Laplacian modes onto the rotary wavelength band.
+  pos_laplacian_scale: 80.0
 
 data:
   batch_size: 128
