@@ -9,7 +9,8 @@
 #SBATCH --time=20:00:00
 # Jean Zay A100: memory comes with the CPUs (~64 GB for one GPU's 8 cores), so no --mem.
 # 20 h is the job cap; chain jobs with --dependency=afterany, each resumes from last.ckpt.
-# set your own account and qos, e.g. --account=<xxx>@a100 --qos=qos_gpu_a100-t3
+#SBATCH --account=veg@a100
+#SBATCH --qos=qos_gpu_a100-t3
 
 # Usage: sbatch scripts/pretrain.sbatch <run_name> [extra fmrifm.train args...]
 #
