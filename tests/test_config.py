@@ -27,6 +27,8 @@ PAPER_CONFIG = {
         "temporal_patch_size": 4,
         "drop_path_rate": 0.1,
         "pos_max_wavelength": 640.0,
+        "pos_coords": "world",
+        "pos_laplacian_scale": 80.0,
         "pos_min_wavelength": 2 * math.pi * 6 * 2.0,
     },
     "data": {
