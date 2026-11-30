@@ -1,13 +1,15 @@
 #!/bin/bash
 #SBATCH --job-name=fmri-pretrain
+#SBATCH -C a100
 #SBATCH --gres=gpu:1
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=640G
-#SBATCH --time=10-00:00:00
-# --time is a ceiling, not an estimate: the recipe measured 60-123 H100-hours per run (mean 85).
-# set your own account/partition/qos
+#SBATCH --cpus-per-task=8
+#SBATCH --hint=nomultithread
+#SBATCH --time=20:00:00
+# Jean Zay A100: memory comes with the CPUs (~64 GB for one GPU's 8 cores), so no --mem.
+# 20 h is the job cap; chain jobs with --dependency=afterany, each resumes from last.ckpt.
+# set your own account and qos, e.g. --account=<xxx>@a100 --qos=qos_gpu_a100-t3
 
 # Usage: sbatch scripts/pretrain.sbatch <run_name> [extra fmrifm.train args...]
 #
